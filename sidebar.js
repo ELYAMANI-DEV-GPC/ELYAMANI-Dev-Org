@@ -3959,7 +3959,7 @@ Respond ONLY with valid JSON, no markdown:
 
   const data = await resp.json();
   const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-  
+
   // Extract JSON from response (may have markdown code blocks)
   const jsonMatch = text.match(/\{[\s\S]*\}/);
   if (!jsonMatch) throw new Error('AI response did not contain valid JSON');
@@ -4315,10 +4315,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const token = document.getElementById('ghToken').value.trim();
       const repo = document.getElementById('ghRepo').value.trim();
       const ref = document.getElementById('ghBaseBranch').value.trim() || 'main';
-      
+
       genBtn.disabled = true;
       genBtn.textContent = '⏳ Generating...';
-      
+
       try {
         if (!token || !repo) throw new Error('Select a GitHub repository to use its docs/screens images.');
         if (!document.getElementById('geminiApiKey').value.trim()) throw new Error('Add a Gemini API key first.');
@@ -6081,6 +6081,159 @@ if (rebuildBranchBtn) {
       const reason = error && error.message ? error.message : String(error);
       notifyBuildFailure(`Branch rebuild ${request.branch}`, reason, `for ${request.repo} / ${request.workflow}`);
       rebuildBranchBtn.disabled = false;
+    }
+  });
+}
+
+// ===== App Rebrand Branch =====
+const rebrandBranchButton = document.getElementById('createRebrandBranchBtn');
+if (rebrandBranchButton) {
+  rebrandBranchButton.addEventListener('click', async () => {
+    const token = document.getElementById('ghToken')?.value?.trim() || '';
+    const repo = (document.getElementById('ghRepo')?.value?.trim() || document.getElementById('ghRepoManual')?.value?.trim() || '').replace(/^--.*$/, '');
+    const branch = document.getElementById('rebrandBranch')?.value?.trim() || '';
+    const baseBranch = document.getElementById('rebrandBaseBranch')?.value?.trim() || 'main';
+    const appName = document.getElementById('rebrandAppName')?.value?.trim() || '';
+    const packageName = document.getElementById('rebrandPackage')?.value?.trim() || '';
+    const email = document.getElementById('rebrandEmail')?.value?.trim() || '';
+    const phone = document.getElementById('rebrandPhone')?.value?.trim() || '';
+    const website = document.getElementById('rebrandWebsite')?.value?.trim() || '';
+    const status = document.getElementById('rebrandBranchStatus');
+
+    const showStatus = (message, error = false) => {
+      if (!status) return;
+      status.style.display = 'block';
+      status.style.color = error ? '#ff4757' : '#2ed573';
+      status.textContent = message;
+    };
+
+    if (!token || !repo) return showStatus('Set the GitHub token and repository first.', true);
+    if (!branch || !appName || !packageName || !email || !phone || !website) return showStatus('Complete every App Rebrand Branch field.', true);
+    if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(packageName)) return showStatus('Android package must look like com.examplecompany.business.', true);
+
+    rebrandBranchButton.disabled = true;
+    rebrandBranchButton.textContent = 'Creating branch...';
+    showStatus('Reading base branch and creating rebrand branch...');
+
+    try {
+      const headers = { Authorization: `token ${token}`, Accept: 'application/vnd.github.v3+json' };
+      const api = async (path, method = 'GET', payload) => {
+        const response = await fetch(`https://api.github.com${path}`, {
+          method,
+          headers: payload ? { ...headers, 'Content-Type': 'application/json' } : headers,
+          body: payload ? JSON.stringify(payload) : undefined
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.message || `${method} ${path} failed (${response.status})`);
+        return data;
+      };
+
+      const baseRef = await api(`/repos/${repo}/git/ref/heads/${encodeURIComponent(baseBranch)}`);
+      let targetExists = true;
+      let targetRef;
+      try {
+        targetRef = await api(`/repos/${repo}/git/ref/heads/${encodeURIComponent(branch)}`);
+      } catch (_) {
+        targetExists = false;
+      }
+
+      if (!targetExists) {
+        await api(`/repos/${repo}/git/refs`, 'POST', { ref: `refs/heads/${branch}`, sha: baseRef.object.sha });
+      }
+
+      const parentSha = targetExists ? targetRef.object.sha : baseRef.object.sha;
+      const parentCommit = await api(`/repos/${repo}/git/commits/${parentSha}`);
+      const treeData = await api(`/repos/${repo}/git/trees/${parentCommit.tree.sha}?recursive=1`);
+      const blobs = (treeData.tree || []).filter(entry => entry.type === 'blob');
+
+      const readText = async (path) => {
+        const entry = blobs.find(blob => blob.path === path);
+        if (!entry) return null;
+        const blob = await api(`/repos/${repo}/git/blobs/${entry.sha}`);
+        const bytes = Uint8Array.from(atob(blob.content.replace(/\s/g, '')), c => c.charCodeAt(0));
+        return new TextDecoder().decode(bytes);
+      };
+
+      const updates = new Map();
+      const slug = appName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+
+      for (const blob of blobs) {
+        if (!/\.(dart|html|json|txt|xml|kt|kts|yaml|yml|md|gradle|csv)$/i.test(blob.path)) continue;
+        const text = await readText(blob.path);
+        if (text == null) continue;
+        let updated = text
+          .replace(/com\.([a-zA-Z0-9_]+\.)*(?:besnardchristian|techmonkey|extranouvelle|chronocompany|otmatrans|rakmajasurfschool|khadamnouri|psychoartcenter)(?:\.[a-zA-Z0-9_]+)*/g, packageName)
+          .replace(/BESNARD CHRISTIAN|TECHMONKEY|EXTRA NOUVELLE|CHRONO COMPANY|OTMATRANS|RAKMAJA SURF SCHOOL|KHADAMNOURI|PSYCHO-ART CENTER/g, appName)
+          .replace(/besnard_christian|besnardchristian|techmonkey|extra_nouvelle|extranouvelle|chrono_company|chronocompany|otmatrans|rakmajasurfschool|khadamnouri|psychoartcenter|psycho_art_center/g, slug)
+          .replace(/support@besnardchristian\.app|contact@techmonkey\.site|contact@extranouvelle\.site|contact@chronocompany\.site|contact@otmatrans\.site|contact@rakmajasurfschool\.site|rmoulelkhail@gmail\.com|transmoulelkhail@gmail\.com/g, email);
+
+        if (blob.path === 'pubspec.yaml') {
+          updated = updated.replace(/^name:\s*[a-z][a-z0-9_]*\s*$/m, `name: ${slug}`);
+        }
+        if (blob.path === 'android/app/build.gradle.kts' || blob.path === 'android/app/build.gradle') {
+          updated = updated.replace(/namespace\s*=\s*"[^"]+"/, `namespace = "${packageName}"`)
+            .replace(/applicationId\s*=\s*"[^"]+"/, `applicationId = "${packageName}"`);
+        }
+        if (blob.path === 'android/app/src/main/AndroidManifest.xml') {
+          updated = updated.replace(/android:label="[^"]*"/, `android:label="${appName}"`);
+        }
+        if (blob.path === 'lib/main.dart') {
+          updated = updated.replace(/const String appName\s*=\s*[^;]+;/, `const String appName = '${appName.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}';`)
+            .replace(/const String supportEmail\s*=\s*[^;]+;/, `const String supportEmail = '${email.replace(/'/g, "\\'")}';`);
+        }
+        if (updated !== text) updates.set(blob.path, updated);
+      }
+
+      updates.set('docs/privacy.txt', `Privacy Policy for ${appName}\n\nEffective date: 2026-01-01\n\n${appName} is provided by ${appName}. This policy explains how the mobile app handles information.\n\nContact\n${email}\nPhone: ${phone}\nWebsite: ${website}\n`);
+      updates.set('docs/store_listing.txt', `App name\n${appName}\n\nShort description\nManage operations, projects, and daily business workflows from one place.\n\nFull description\n${appName} helps teams track operational work with clarity and speed. Create local records, assign responsibility, monitor progress, and review reports from a modern dashboard.\n\nCategory\nBusiness\n\nWebsite\n${website}\n\nContact\n${email}\n${phone}\n`);
+      updates.set('docs/play_listing_defaults.json', JSON.stringify({
+        schema_version: 1,
+        applications: {
+          [packageName]: {
+            title: appName,
+            short_description: 'Manage operations, projects, and daily business workflows from one place.',
+            full_description: `${appName} helps teams track operational work with clarity and speed. Create local records, assign responsibility, monitor progress, and review reports from a modern dashboard.`,
+            source_screenshots: ['docs/screens/1.png', 'docs/screens/2.png', 'docs/screens/3.png'],
+            generated_from: `${appName} product documentation and store listing metadata`,
+            generated_at: '2026-01-01T00:00:00.000000+00:00'
+          }
+        }
+      }, null, 2) + '\n');
+      updates.set('README.md', `# ${appName} Business Manager\n\n${appName} is a local-first operations management app.\n\n## Contact\n\n- Email: ${email}\n- Phone: ${phone}\n- Website: ${website}\n\n## Android package\n\n\`${packageName}\`\n`);
+
+      const webIndex = await readText('web/index.html');
+      if (webIndex) {
+        let webUpdated = webIndex
+          .replace(/<title>[^<]*<\/title>/, `<title>${appName}</title>`)
+          .replace(/<span>[^<]*<\/span>/, `<span>${appName}</span>`)
+          .replace(/<h1>[^<]*<\/h1>/, `<h1>${appName}</h1>`)
+          .replace(/<footer>[\s\S]*?<\/footer>/, `<footer>${appName} · ${phone} · <a href="mailto:${email}">${email}</a> · <a href="${website}">${website.replace(/^https?:\/\//, '').replace(/\/$/, '')}</a></footer>`);
+        updates.set('web/index.html', webUpdated);
+      }
+
+      const newTree = [];
+      for (const [path, value] of updates) {
+        const blob = await api(`/repos/${repo}/git/blobs`, 'POST', { content: btoa(unescape(encodeURIComponent(value))), encoding: 'base64' });
+        newTree.push({ path, mode: '100644', type: 'blob', sha: blob.sha });
+      }
+      const tree = await api(`/repos/${repo}/git/trees`, 'POST', { base_tree: parentCommit.tree.sha, tree: newTree });
+      const commit = await api(`/repos/${repo}/git/commits`, 'POST', {
+        message: `Rebrand app for ${appName}`,
+        tree: tree.sha,
+        parents: [parentSha]
+      });
+      await api(`/repos/${repo}/git/refs/heads/${encodeURIComponent(branch)}`, 'PATCH', { sha: commit.sha, force: false });
+
+      showStatus(`Created rebrand branch ${branch} at commit ${commit.sha.substring(0, 7)}. Updated ${updates.size} file(s).`);
+      rebrandBranchButton.textContent = '✅ Rebrand Branch Created';
+      setTimeout(() => {
+        rebrandBranchButton.disabled = false;
+        rebrandBranchButton.textContent = 'Create Rebrand Branch';
+      }, 3000);
+    } catch (error) {
+      showStatus(error?.message || String(error), true);
+      rebrandBranchButton.disabled = false;
+      rebrandBranchButton.textContent = 'Create Rebrand Branch';
     }
   });
 }

@@ -528,6 +528,48 @@
     <button id="uploadKeystoreBtn" style="background:#ff9800;color:#1a1a2e">🔑 Upload Keystore Secrets to GitHub</button>
     <div id="keystoreStatus" style="margin-top:8px;font-size:12px;color:#aaa"></div>
     </div>
+
+    <!-- App Rebrand Branch -->
+    <details id="rebrandBranchDetails" style="margin-top:12px;border:1px solid #333;border-radius:6px;padding:8px">
+      <summary>🧩 App Rebrand Branch</summary>
+      <small style="display:block;margin:6px 0 8px">Create a separate branch with custom app name, Android package, email, phone, and website.</small>
+      <div class="row">
+        <div>
+          <label>Branch Name</label>
+          <input type="text" id="rebrandBranch" placeholder="example-company">
+        </div>
+        <div>
+          <label>Base Branch</label>
+          <input type="text" id="rebrandBaseBranch" value="main" placeholder="main">
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>App Name</label>
+          <input type="text" id="rebrandAppName" placeholder="EXAMPLE COMPANY">
+        </div>
+        <div>
+          <label>Android Package</label>
+          <input type="text" id="rebrandPackage" placeholder="com.examplecompany.business">
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>Contact Email</label>
+          <input type="email" id="rebrandEmail" placeholder="contact@examplecompany.com">
+        </div>
+        <div>
+          <label>Phone</label>
+          <input type="text" id="rebrandPhone" placeholder="+123456789">
+        </div>
+      </div>
+      <div class="section">
+        <label>Website URL</label>
+        <input type="url" id="rebrandWebsite" placeholder="https://examplecompany.com/">
+      </div>
+      <button type="button" id="createRebrandBranchBtn" style="background:#00a8cc;color:#101828">Create Rebrand Branch</button>
+      <pre id="rebrandBranchStatus" style="display:none;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px;font-size:11px;color:#aaa"></pre>
+    </details>
   </div>
 
   <button id="configBtn" style="display:none">⚙️ Configure Existing Apps</button>
