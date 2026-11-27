@@ -45,3 +45,12 @@ The rebrand tool creates a new Git branch and applies app identity changes autom
 - Privacy policy and Play store listing documents
 - README and prompt metadata
 - Play listing package key
+
+## Automatic Play assets
+
+The rebrand branch action also replaces:
+
+- `docs/icon.png` — generated at 1024×1024
+- `docs/featured.png` — generated at 1024×500
+
+The icon and feature graphic use the new app name and include the configured phone, email, and website. Existing Play screenshots are preserved unless separate screenshot inputs are provided.

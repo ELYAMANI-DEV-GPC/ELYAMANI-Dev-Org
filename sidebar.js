@@ -6085,6 +6085,69 @@ if (rebuildBranchBtn) {
   });
 }
 
+// ===== Rebrand Play Asset Generator =====
+function generateRebrandPlayAssets(appName, email, phone, website) {
+  const canvasIcon = document.createElement('canvas');
+  canvasIcon.width = 1024;
+  canvasIcon.height = 1024;
+  const icon = canvasIcon.getContext('2d');
+
+  icon.fillStyle = '#06152E';
+  icon.fillRect(0, 0, 1024, 1024);
+  icon.fillStyle = '#FFFFFF';
+  icon.beginPath();
+  icon.roundRect(150, 150, 724, 724, 180);
+  icon.fill();
+  icon.strokeStyle = '#14C9E8';
+  icon.lineWidth = 28;
+  icon.beginPath();
+  icon.roundRect(150, 150, 724, 724, 180);
+  icon.stroke();
+
+  icon.fillStyle = '#06152E';
+  icon.textAlign = 'center';
+  icon.textBaseline = 'middle';
+  icon.font = '700 82px Arial, sans-serif';
+  const iconName = appName.length > 22 ? appName.substring(0, 22) : appName;
+  icon.fillText(iconName, 512, 512);
+
+  const canvasFeatured = document.createElement('canvas');
+  canvasFeatured.width = 1024;
+  canvasFeatured.height = 500;
+  const featured = canvasFeatured.getContext('2d');
+
+  featured.fillStyle = '#06152E';
+  featured.fillRect(0, 0, 1024, 500);
+  featured.strokeStyle = '#14C9E8';
+  featured.lineWidth = 4;
+  featured.beginPath();
+  featured.roundRect(55, 55, 914, 390, 34);
+  featured.stroke();
+
+  featured.fillStyle = '#FFFFFF';
+  featured.textAlign = 'center';
+  featured.textBaseline = 'middle';
+  featured.font = '700 58px Arial, sans-serif';
+  featured.fillText(appName.length > 30 ? appName.substring(0, 30) : appName, 512, 170);
+
+  featured.fillStyle = '#CDEAF6';
+  featured.font = '700 28px Arial, sans-serif';
+  featured.fillText('Business operations manager', 512, 255);
+
+  featured.fillStyle = '#14C9E8';
+  featured.font = '700 24px Arial, sans-serif';
+  featured.fillText(`${phone}  |  ${email}`, 512, 320);
+
+  featured.fillStyle = '#FFFFFF';
+  featured.font = '700 24px Arial, sans-serif';
+  featured.fillText(website.replace(/^https?:\/\//, '').replace(/\/$/, ''), 512, 365);
+
+  return {
+    iconBase64: canvasIcon.toDataURL('image/png').replace(/^data:image\/png;base64,/, ''),
+    featuredBase64: canvasFeatured.toDataURL('image/png').replace(/^data:image\/png;base64,/, '')
+  };
+}
+
 // ===== App Rebrand Branch =====
 const rebrandBranchButton = document.getElementById('createRebrandBranchBtn');
 if (rebrandBranchButton) {
@@ -6156,6 +6219,7 @@ if (rebrandBranchButton) {
 
       const updates = new Map();
       const slug = appName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+      const playAssets = generateRebrandPlayAssets(appName, email, phone, website);
 
       for (const blob of blobs) {
         if (!/\.(dart|html|json|txt|xml|kt|kts|yaml|yml|md|gradle|csv)$/i.test(blob.path)) continue;
@@ -6183,6 +6247,19 @@ if (rebrandBranchButton) {
         }
         if (updated !== text) updates.set(blob.path, updated);
       }
+
+      const iconBlob = await api(`/repos/${repo}/git/blobs`, 'POST', {
+        content: playAssets.iconBase64,
+        encoding: 'base64'
+      });
+      const featuredBlob = await api(`/repos/${repo}/git/blobs`, 'POST', {
+        content: playAssets.featuredBase64,
+        encoding: 'base64'
+      });
+      updates.set('fastlane/metadata/android/en-US/images/icon.png', { blobSha: iconBlob.sha });
+      updates.set('fastlane/metadata/android/en-US/images/featureGraphic.png', { blobSha: featuredBlob.sha });
+      updates.set('docs/icon.png', { blobSha: iconBlob.sha });
+      updates.set('docs/featured.png', { blobSha: featuredBlob.sha });
 
       updates.set('docs/privacy.txt', `Privacy Policy for ${appName}\n\nEffective date: 2026-01-01\n\n${appName} is provided by ${appName}. This policy explains how the mobile app handles information.\n\nContact\n${email}\nPhone: ${phone}\nWebsite: ${website}\n`);
       updates.set('docs/store_listing.txt', `App name\n${appName}\n\nShort description\nManage operations, projects, and daily business workflows from one place.\n\nFull description\n${appName} helps teams track operational work with clarity and speed. Create local records, assign responsibility, monitor progress, and review reports from a modern dashboard.\n\nCategory\nBusiness\n\nWebsite\n${website}\n\nContact\n${email}\n${phone}\n`);
@@ -6213,8 +6290,11 @@ if (rebrandBranchButton) {
 
       const newTree = [];
       for (const [path, value] of updates) {
-        const blob = await api(`/repos/${repo}/git/blobs`, 'POST', { content: btoa(unescape(encodeURIComponent(value))), encoding: 'base64' });
-        newTree.push({ path, mode: '100644', type: 'blob', sha: blob.sha });
+        const sha = value && value.blobSha ? value.blobSha : (await api(`/repos/${repo}/git/blobs`, 'POST', {
+          content: btoa(unescape(encodeURIComponent(value))),
+          encoding: 'base64'
+        })).sha;
+        newTree.push({ path, mode: '100644', type: 'blob', sha });
       }
       const tree = await api(`/repos/${repo}/git/trees`, 'POST', { base_tree: parentCommit.tree.sha, tree: newTree });
       const commit = await api(`/repos/${repo}/git/commits`, 'POST', {
